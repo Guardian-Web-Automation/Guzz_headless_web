@@ -59,37 +59,24 @@ export interface AddableProduct {
 }
 
 /**
- * Opens a product the storefront will actually sell, and reports which one
- * it turned out to be.
+ * Every product the collection is currently selling, preferred products
+ * first and the rest in grid order.
  *
- * `brand.data.productPreference` is tried first, best product first, so a
- * normal day runs against the same product it always has. Only when every
- * preferred product is sold out does it fall back to whatever the
- * collection is selling, because a stock change is a fact about the shop,
- * not a defect in the page under test.
+ * Stock is read from the grid rather than from each product's own page. The
+ * card already says whether the storefront will sell it, so ruling out a
+ * sold-out candidate costs nothing — where opening its page to find out
+ * costs a full navigation, and a navigation that stalls can eat the case's
+ * entire timeout before the candidate is even rejected.
  *
- * Either way the name and price come from the product that was actually
- * opened, so the cart is still held to exactly what was advertised.
- *
- * `withBundle` additionally skips products that offer no bundle, because
- * the storefront only builds one for some products and a case about bundle
- * pricing has nothing to measure without it.
+ * Leaves the browser on the collection page.
  */
-export async function openAddableProduct(
+export async function listAddableProducts(
   page: Page,
-  options: { path?: string; withBundle?: boolean } = {},
-): Promise<AddableProduct> {
-  const { path = brand.data.collections.men.path, withBundle = false } =
-    options;
+  path: string = brand.data.collections.men.path,
+): Promise<AddableProduct[]> {
   const collection = new CollectionPage(page);
-  const product = new ProductDetailPage(page);
   const preference = brand.data.productPreference;
 
-  // Read stock from the grid rather than from each product's own page. The
-  // card already says whether the storefront will sell it, so ruling out a
-  // sold-out candidate costs nothing — where opening its page to find out
-  // costs a full navigation, and a navigation that stalls can eat the
-  // case's entire timeout before the candidate is even rejected.
   await collection.open(path);
 
   const stocked: AddableProduct[] = [];
@@ -113,13 +100,39 @@ export async function openAddableProduct(
   // Preferred products first, best first, so a normal day runs against the
   // same product it always has; everything else the collection is selling
   // behind them, in grid order.
-  const ordered = [
+  return [
     ...preference.flatMap((handle) =>
       stocked.filter((candidate) => candidate.handle === handle),
     ),
     ...stocked.filter((candidate) => !preference.includes(candidate.handle)),
   ];
+}
 
+/**
+ * Opens a product the storefront will actually sell, and reports which one
+ * it turned out to be.
+ *
+ * `brand.data.productPreference` is tried first, best product first, so a
+ * normal day runs against the same product it always has. Only when every
+ * preferred product is sold out does it fall back to whatever the
+ * collection is selling, because a stock change is a fact about the shop,
+ * not a defect in the page under test.
+ *
+ * Either way the name and price come from the product that was actually
+ * opened, so the cart is still held to exactly what was advertised.
+ *
+ * `withBundle` additionally skips products that offer no bundle, because
+ * the storefront only builds one for some products and a case about bundle
+ * pricing has nothing to measure without it.
+ */
+export async function openAddableProduct(
+  page: Page,
+  options: { path?: string; withBundle?: boolean } = {},
+): Promise<AddableProduct> {
+  const { path = brand.data.collections.men.path, withBundle = false } =
+    options;
+  const product = new ProductDetailPage(page);
+  const ordered = await listAddableProducts(page, path);
   const rejected: string[] = [];
 
   for (const candidate of ordered) {

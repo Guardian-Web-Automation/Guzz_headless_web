@@ -153,8 +153,6 @@ export type BrandConfig = {
         name: string;
         variant: string;
       };
-      /** A second, distinct product for multi-line cases. */
-      secondProduct: { handle: string; name: string };
       /**
        * Copy shown in the cart header's offer pill. The storefront reuses
        * this pill for whatever promotion is live, so it changes per campaign.
@@ -717,7 +715,6 @@ const guzz: BrandConfig = {
         name: 'Øud',
         variant: '50ml',
       },
-      secondProduct: { handle: 'pine-noir', name: 'Pine Noir' },
       prepaidPill: /get extra 5% off with prepaid/i,
       summaryRows: ['Subtotal', 'Taxes', 'Delivery'],
     },

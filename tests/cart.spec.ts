@@ -12,7 +12,13 @@
  */
 import { expect, test } from '@playwright/test';
 import { brand } from '../src/brand.config';
-import { createPages, loadStatus, type App } from '../src/pages';
+import {
+  createPages,
+  escapeRegExp,
+  listAddableProducts,
+  loadStatus,
+  type App,
+} from '../src/pages';
 
 /** Compares ignoring case and spacing, e.g. "50ml" against "50 ML EDP". */
 const loose = (value: string): string =>
@@ -212,14 +218,21 @@ test.describe(`${brand.name} cart @smoke`, () => {
     page,
   }) => {
     const app = createPages(page);
-    const second = cart.secondProduct;
+    // The only cart case that needs two products, so it is the only one
+    // that can be stopped by a single sold-out fixture. Both come from
+    // whatever the collection is actually selling.
+    const [first, second] = await listAddableProducts(page);
+    expect(
+      second,
+      'the collection is selling fewer than two products',
+    ).toBeDefined();
     let prices = { first: 0, second: 0 };
 
-    await test.step('Add two distinct products', async () => {
-      const first = await addProduct(app, product.handle);
-      await first.drawer.close();
+    await test.step(`Add ${first.name} and ${second.name}`, async () => {
+      const added = await addProduct(app, first.handle);
+      await added.drawer.close();
       prices = {
-        first: first.price,
+        first: added.price,
         second: (await addProduct(app, second.handle)).price,
       };
     });
@@ -230,9 +243,9 @@ test.describe(`${brand.name} cart @smoke`, () => {
     const totalBefore = await drawer.estimatedTotal();
     expect(await drawer.lineCount()).toBe(2);
 
-    await test.step(`Delete the ${product.name} line`, async () => {
+    await test.step(`Delete the ${first.name} line`, async () => {
       const index = (await drawer.lineNames()).findIndex((name) =>
-        new RegExp(product.name, 'i').test(name),
+        new RegExp(escapeRegExp(first.name), 'i').test(name),
       );
       expect(index).toBeGreaterThanOrEqual(0);
       await drawer.removeLine(index);
@@ -240,7 +253,9 @@ test.describe(`${brand.name} cart @smoke`, () => {
 
     await test.step('Only the other product remains and totals drop by its price', async () => {
       expect(await drawer.lineCount()).toBe(1);
-      expect(await drawer.lineName(0)).toMatch(new RegExp(second.name, 'i'));
+      expect(await drawer.lineName(0)).toMatch(
+        new RegExp(escapeRegExp(second.name), 'i'),
+      );
       // Compare the parsed amount rather than matching digits against the
       // rendered text: the storefront groups thousands, so the digits 1299
       // never appear in "₹1,299" and the match fails on any four-figure

@@ -54,6 +54,8 @@ export type App = ReturnType<typeof createPages>;
 export interface AddableProduct {
   handle: string;
   name: string;
+  /** The size the card advertises, e.g. "50ml", as a cart line repeats it. */
+  variant: string;
   price: number;
   comparePrice: number;
 }
@@ -92,6 +94,7 @@ export async function listAddableProducts(
     stocked.push({
       handle: await card.handleText(),
       name: await card.nameText(),
+      variant: await card.variantText(),
       price: await card.priceValue(),
       comparePrice: await card.comparePriceValue(),
     });

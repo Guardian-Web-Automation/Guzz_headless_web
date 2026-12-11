@@ -54,6 +54,17 @@ export class ProductCard {
   }
 
   /**
+   * The size the card advertises, e.g. "50ml". The card writes it ahead of
+   * the note list ("50ml | Sandalwood, Oud & Amber") and a cart line shows
+   * that size on its own, so only the leading segment is comparable.
+   */
+  async variantText(): Promise<string> {
+    const text = (await this.variant.innerText()).trim();
+
+    return text.split('|')[0].trim();
+  }
+
+  /**
    * Whether the storefront is refusing to sell this product right now. A
    * sold-out card renders its ADD button disabled rather than hiding it.
    */

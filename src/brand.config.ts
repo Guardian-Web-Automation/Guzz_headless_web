@@ -147,12 +147,6 @@ export type BrandConfig = {
     };
     /** Data the cart suite runs against. */
     cart: {
-      /** Primary product, added in most cart cases. */
-      product: {
-        handle: string;
-        name: string;
-        variant: string;
-      };
       /**
        * Copy shown in the cart header's offer pill. The storefront reuses
        * this pill for whatever promotion is live, so it changes per campaign.
@@ -710,11 +704,6 @@ const guzz: BrandConfig = {
       ],
     },
     cart: {
-      product: {
-        handle: 'oud',
-        name: 'Øud',
-        variant: '50ml',
-      },
       prepaidPill: /get extra 5% off with prepaid/i,
       summaryRows: ['Subtotal', 'Taxes', 'Delivery'],
     },

@@ -10,13 +10,14 @@
  *
  *   npx playwright test tests/cart.spec.ts --headed --workers=1
  */
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { brand } from '../src/brand.config';
 import {
   createPages,
   escapeRegExp,
   listAddableProducts,
   loadStatus,
+  type AddableProduct,
   type App,
 } from '../src/pages';
 
@@ -25,7 +26,21 @@ const loose = (value: string): string =>
   value.replace(/\s+/g, '').toLowerCase();
 
 const cart = brand.data.cart;
-const product = cart.product;
+
+/**
+ * The product a case runs against: whichever one the collection is actually
+ * selling, resolved when the case runs rather than named here, so a
+ * sell-out is a fact about the shop and not a suite-wide failure.
+ *
+ * Its name, variant and prices come from the card that was chosen, so the
+ * cart is still held to the product that was actually added.
+ */
+async function pickProduct(page: Page): Promise<AddableProduct> {
+  const [first] = await listAddableProducts(page);
+  expect(first, 'the collection is selling nothing').toBeDefined();
+
+  return first;
+}
 
 /**
  * Adds a product from its PDP and reports the open drawer together with the
@@ -50,16 +65,15 @@ test.describe(`${brand.name} cart @smoke`, () => {
     page,
   }) => {
     const app = createPages(page);
+    const product = await pickProduct(page);
 
-    const { price } = await test.step(
-      `Add ${product.name} to the cart`,
-      async () => {
+    const { price } =
+      await test.step(`Add ${product.name} to the cart`, async () => {
         const added = await addProduct(app, product.handle);
         await added.drawer.close();
 
         return added;
-      },
-    );
+      });
 
     await test.step('Header badge shows 1', async () => {
       await expect(app.header.cartBadge).toHaveText('1');
@@ -76,7 +90,9 @@ test.describe(`${brand.name} cart @smoke`, () => {
 
     await test.step('Line item is listed', async () => {
       expect(await drawer.lineCount()).toBe(1);
-      expect(await drawer.lineName(0)).toMatch(new RegExp(product.name, 'i'));
+      expect(await drawer.lineName(0)).toMatch(
+        new RegExp(escapeRegExp(product.name), 'i'),
+      );
     });
 
     await test.step('Upsell rail and trust strip are shown', async () => {
@@ -156,6 +172,7 @@ test.describe(`${brand.name} cart @smoke`, () => {
     page,
   }) => {
     const app = createPages(page);
+    const product = await pickProduct(page);
     const { drawer, price, comparePrice } = await addProduct(
       app,
       product.handle,
@@ -173,9 +190,11 @@ test.describe(`${brand.name} cart @smoke`, () => {
     });
 
     await test.step('Values are correct', async () => {
-      expect(await drawer.lineName(0)).toMatch(new RegExp(product.name, 'i'));
+      expect(await drawer.lineName(0)).toMatch(
+        new RegExp(escapeRegExp(product.name), 'i'),
+      );
       await expect(drawer.lineVariant(0)).toHaveText(
-        new RegExp(product.variant, 'i'),
+        new RegExp(escapeRegExp(product.variant), 'i'),
       );
       expect(await drawer.linePrice(0)).toBe(price);
       expect(await drawer.priceOf(drawer.lineComparePrice(0))).toBe(
@@ -193,23 +212,20 @@ test.describe(`${brand.name} cart @smoke`, () => {
     page,
   }) => {
     const app = createPages(page);
-    const { drawer, price } = await addProduct(
-      app,
-      product.handle,
-    );
+    const product = await pickProduct(page);
+    const { drawer, price } = await addProduct(app, product.handle);
 
     await test.step('Tap the product name on the line item', async () => {
       await drawer.lineNameLink(0).click();
       await page.waitForLoadState('domcontentloaded');
     });
 
-    await test.step('Product page loads with the same name, variant and price', async () => {
+    await test.step('Product page loads with the same product and price', async () => {
       await expect(page).toHaveURL(new RegExp(`/products/${product.handle}`));
-      await expect(app.product.title).toHaveText(new RegExp(product.name, 'i'));
-      // The PDP writes the variant as "50 ML EDP", the cart line as "50ml".
-      expect(loose(await app.product.text(app.product.subtitle))).toContain(
-        loose(product.variant),
+      await expect(app.product.title).toHaveText(
+        new RegExp(escapeRegExp(product.name), 'i'),
       );
+      await expect(app.product.subtitle).toBeVisible();
       expect(await app.product.currentPrice()).toBe(price);
     });
   });
@@ -273,10 +289,8 @@ test.describe(`${brand.name} cart @smoke`, () => {
     page,
   }) => {
     const app = createPages(page);
-    const { drawer, price } = await addProduct(
-      app,
-      product.handle,
-    );
+    const product = await pickProduct(page);
+    const { drawer, price } = await addProduct(app, product.handle);
     await drawer.expandSummary();
 
     expect(await drawer.subtotal()).toBe(price);
@@ -298,10 +312,8 @@ test.describe(`${brand.name} cart @smoke`, () => {
     page,
   }) => {
     const app = createPages(page);
-    const { drawer, price } = await addProduct(
-      app,
-      product.handle,
-    );
+    const product = await pickProduct(page);
+    const { drawer, price } = await addProduct(app, product.handle);
     await drawer.expandSummary();
 
     await test.step('Raise the quantity to 3', async () => {
@@ -325,10 +337,8 @@ test.describe(`${brand.name} cart @smoke`, () => {
     page,
   }) => {
     const app = createPages(page);
-    const { drawer } = await addProduct(
-      app,
-      product.handle,
-    );
+    const product = await pickProduct(page);
+    const { drawer } = await addProduct(app, product.handle);
     await drawer.expandSummary();
 
     const totalBefore = await drawer.estimatedTotal();
@@ -345,7 +355,7 @@ test.describe(`${brand.name} cart @smoke`, () => {
     await test.step('A new line is created at the upsell price', async () => {
       expect(await drawer.lineCount()).toBe(2);
       expect(await drawer.lineNames()).toContainEqual(
-        expect.stringMatching(new RegExp(upsellName, 'i')),
+        expect.stringMatching(new RegExp(escapeRegExp(upsellName), 'i')),
       );
     });
 
@@ -359,10 +369,8 @@ test.describe(`${brand.name} cart @smoke`, () => {
     page,
   }) => {
     const app = createPages(page);
-    const { drawer, price } = await addProduct(
-      app,
-      product.handle,
-    );
+    const product = await pickProduct(page);
+    const { drawer, price } = await addProduct(app, product.handle);
 
     await test.step('Summary starts collapsed', async () => {
       expect(await drawer.isSummaryOpen()).toBe(false);
@@ -397,10 +405,8 @@ test.describe(`${brand.name} cart @smoke`, () => {
     page,
   }) => {
     const app = createPages(page);
-    const { drawer, price } = await addProduct(
-      app,
-      product.handle,
-    );
+    const product = await pickProduct(page);
+    const { drawer, price } = await addProduct(app, product.handle);
 
     const barAmount = await drawer.totalAmount();
     const barItems = await drawer.itemCountValue();

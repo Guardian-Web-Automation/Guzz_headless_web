@@ -45,7 +45,7 @@ export class CheckoutPage extends BasePage {
    */
   private async openNativeSummary(): Promise<void> {
     await expect(async () => {
-      if (await this.nativeLineItems.isVisible()) {
+      if (await this.summaryIsOpen()) {
         return;
       }
 
@@ -58,8 +58,23 @@ export class CheckoutPage extends BasePage {
       // Retried rather than checked once: `waitUntilOpen()` is called the
       // moment BUY NOW is tapped, so on the first pass the checkout has
       // usually not rendered its toggle yet.
-      expect(await this.nativeLineItems.isVisible()).toBe(true);
+      expect(await this.summaryIsOpen()).toBe(true);
     }).toPass({ timeout: 45_000 });
+  }
+
+  /**
+   * Both tables, not just the first.
+   *
+   * The line-item table alone is not proof the summary is open: it has
+   * been seen on screen with the cost summary below it still collapsed,
+   * which let this return and the caller then fail waiting on a Total row
+   * nothing had opened yet.
+   */
+  private async summaryIsOpen(): Promise<boolean> {
+    return (
+      (await this.nativeLineItems.isVisible()) &&
+      (await this.nativeTotals.isVisible())
+    );
   }
 
   /** First table: one row per line item, after a header row. */
@@ -141,23 +156,80 @@ export class CheckoutPage extends BasePage {
     return this.text(this.summaryPricing);
   }
 
+  /**
+   * Reads a figure out of the order summary, waiting for it to be there.
+   *
+   * Both checkouts paint a row's label before its figure: Shopify's Total
+   * row sits on screen reading just "Total", with an empty value cell,
+   * until the amount lands, and GoKwik's summary line fills in the same
+   * way. A single read catches that half-built row and fails on a page
+   * that was about to be right — which is why the specs already wrap their
+   * line-item checks in `toPass()`. Every reader below goes through here,
+   * so the error is only raised once the figure genuinely never arrived.
+   */
+  private async readValue<T>(
+    read: () => Promise<string>,
+    parse: (text: string) => T | undefined,
+    message: (text: string) => string,
+  ): Promise<T> {
+    let text = '';
+    let value: T | undefined;
+
+    try {
+      await expect
+        .poll(
+          async () => {
+            text = await read();
+            value = parse(text);
+
+            return value;
+          },
+          { timeout: 30_000 },
+        )
+        .not.toBeUndefined();
+    } catch {
+      // The poll's own message says only that a value stayed undefined;
+      // the caller's names the row and what it actually held.
+      throw new Error(message(text));
+    }
+
+    return value as T;
+  }
+
+  /** The last ₹ figure in a piece of summary text, if one is there yet. */
+  private static lastAmount(text: string): number | undefined {
+    const amounts = text.match(/₹\s?[\d,]+(?:\.\d+)?/g);
+
+    return amounts?.length
+      ? parsePrice(amounts[amounts.length - 1])
+      : undefined;
+  }
+
   async itemCount(): Promise<number> {
     if ((await this.flavour()) === 'shopify') {
       await this.openNativeSummary();
 
-      // Every row but the header is a line item.
-      return (await this.nativeLineItems.locator(sel.native.row).count()) - 1;
-    }
-
-    const match = (await this.summaryText()).match(/(\d+)\s*items?/i);
-
-    if (!match) {
-      throw new Error(
-        `No item count in the order summary: "${await this.summaryText()}"`,
+      // Every row but the header is a line item. Retried because the table
+      // is briefly header-only, which read as an order with no lines at
+      // all; the rows themselves arrive together, so one is enough to know
+      // the table has rendered.
+      return this.readValue(
+        async () =>
+          String(await this.nativeLineItems.locator(sel.native.row).count()),
+        (text) => (Number(text) > 1 ? Number(text) - 1 : undefined),
+        (text) => `No line items in the order summary: ${text} row(s)`,
       );
     }
 
-    return Number(match[1]);
+    return this.readValue(
+      () => this.summaryText(),
+      (text) => {
+        const match = text.match(/(\d+)\s*items?/i);
+
+        return match ? Number(match[1]) : undefined;
+      },
+      (text) => `No item count in the order summary: "${text}"`,
+    );
   }
 
   /**
@@ -178,28 +250,20 @@ export class CheckoutPage extends BasePage {
         })
         .first();
 
-      const amounts = (await this.text(total)).match(/₹\s?[\d,]+(?:\.\d+)?/g);
-
-      if (!amounts?.length) {
-        throw new Error(
-          `No amount in the Total row: "${await this.text(total)}"`,
-        );
-      }
-
       // The Total row repeats the amount (currency code, then the figure);
       // they are the same number, so either one answers.
-      return parsePrice(amounts[amounts.length - 1]);
-    }
-
-    const amounts = (await this.summaryText()).match(/₹[\d,]+/g);
-
-    if (!amounts?.length) {
-      throw new Error(
-        `No amount in the order summary: "${await this.summaryText()}"`,
+      return this.readValue(
+        () => this.text(total),
+        CheckoutPage.lastAmount,
+        (text) => `No amount in the Total row: "${text}"`,
       );
     }
 
-    return parsePrice(amounts[amounts.length - 1]);
+    return this.readValue(
+      () => this.summaryText(),
+      CheckoutPage.lastAmount,
+      (text) => `No amount in the order summary: "${text}"`,
+    );
   }
 
   /**

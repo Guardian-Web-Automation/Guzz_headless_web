@@ -29,6 +29,16 @@ export type BrandConfig = {
    * opening the drawer.
    */
   readySignal: string;
+  /**
+   * Endpoints the storefront calls from the browser, matched against the
+   * request URL. A page object waits on the response rather than only on
+   * the DOM it eventually produces, so a refused call is reported as
+   * itself instead of as an element that never appeared.
+   */
+  api: {
+    /** Suggestion feed behind the search overlay. */
+    searchAutocomplete: RegExp;
+  };
   /** Route paths, relative to baseUrl. */
   paths: {
     home: string;
@@ -552,6 +562,9 @@ const guzz: BrandConfig = {
   // React Router publishes this once it has hydrated; before then the page
   // carries only __reactRouterContext, its server-rendered payload.
   readySignal: '__reactRouterDataRouter',
+  api: {
+    searchAutocomplete: /\/api\/v1\/search\/autocomplete\?/,
+  },
   paths: {
     home: '/',
     allProducts: '/collections/all',

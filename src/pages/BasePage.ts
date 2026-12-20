@@ -79,6 +79,46 @@ export async function settledScrollY(page: Page): Promise<number> {
 }
 
 /**
+ * Where an element sits on screen, read only once it has stopped moving.
+ *
+ * `window.scrollY` is not a reliable stand-in for "the shopper has not
+ * moved" on this storefront: when a block above resizes — a deferred
+ * section collapsing, the review widget mounting — Chrome re-points the
+ * scroll offset to keep what is on screen on screen, so `scrollY` moves
+ * several hundred pixels while the shopper sees exactly the same thing.
+ * The element's own viewport position is what the shopper actually
+ * experiences, so position is judged against that instead.
+ */
+export async function settledViewportTop(locator: Locator): Promise<number> {
+  const page = locator.page();
+
+  // Same scroll-lock wait as settledScrollY: while a drawer pins <body>
+  // with `position: fixed` every viewport reading is a false one.
+  await expect
+    .poll(
+      async () => page.evaluate(() => getComputedStyle(document.body).position),
+      { timeout: 20_000 },
+    )
+    .not.toBe('fixed');
+
+  let previous = Number.NaN;
+
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const box = await locator.boundingBox();
+    const current = Math.round(box?.y ?? Number.NaN);
+
+    if (current === previous) {
+      return current;
+    }
+
+    previous = current;
+    await page.waitForTimeout(150);
+  }
+
+  return previous;
+}
+
+/**
  * Loads a URL and returns its HTTP status.
  *
  * Uses a real navigation rather than a bare API request: that is what the

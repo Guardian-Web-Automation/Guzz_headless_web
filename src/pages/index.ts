@@ -30,6 +30,7 @@ export {
   escapeRegExp,
   loadStatus,
   settledScrollY,
+  settledViewportTop,
   parsePercent,
   parsePrice,
 } from './BasePage';

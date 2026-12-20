@@ -15,7 +15,7 @@ import {
   discountPercent,
   escapeRegExp,
   openAddableProduct,
-  settledScrollY,
+  settledViewportTop,
 } from '../src/pages';
 
 /** CSS uppercases many labels, so names are compared case-insensitively. */
@@ -431,7 +431,12 @@ test.describe(`${brand.name} product detail page @smoke`, () => {
 
     const before = await app.product.header.cartCount();
     const urlBefore = page.url();
-    const scrollBefore = await settledScrollY(page);
+    // Let the review section above the rail finish resizing before anything
+    // is measured, so what follows reads the drawer's effect and not the
+    // page still arranging itself.
+    await app.product.settleReviewsSection();
+    await app.product.recommendations.scrollIntoViewIfNeeded();
+    const railBefore = await settledViewportTop(app.product.recommendations);
 
     await test.step(`Tap ADD on the ${name} card`, async () => {
       await app.cartDrawer.openAfterAdd(() =>
@@ -452,10 +457,13 @@ test.describe(`${brand.name} product detail page @smoke`, () => {
       expect(page.url()).toBe(urlBefore);
       // Read once the restore animation has finished, and judge it against
       // the viewport: the shopper should still be looking at the same part
-      // of the page, which a fixed pixel budget does not express.
-      const scrollAfter = await settledScrollY(page);
+      // of the page, which a fixed pixel budget does not express. The rail
+      // is tracked rather than `window.scrollY` because Chrome re-points
+      // the scroll offset when a block above the rail resizes, which moves
+      // the number by hundreds of pixels without moving the view.
+      const railAfter = await settledViewportTop(app.product.recommendations);
       const viewport = page.viewportSize()?.height ?? 800;
-      expect(Math.abs(scrollAfter - scrollBefore)).toBeLessThan(viewport / 2);
+      expect(Math.abs(railAfter - railBefore)).toBeLessThan(viewport / 2);
     });
   });
 });

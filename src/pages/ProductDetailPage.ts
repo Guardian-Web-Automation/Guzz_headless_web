@@ -84,6 +84,7 @@ export class ProductDetailPage extends BasePage {
 
   // Reviews
   readonly reviews = this.page.locator(reviews$.root).first();
+  readonly reviewsWidgetReady = this.page.locator(reviews$.widgetReady).first();
   readonly reviewsTitle = this.page.locator(reviews$.widgetTitle).first();
   readonly reviewsSummaryStars = this.page
     .locator(reviews$.summaryStars)
@@ -341,12 +342,39 @@ export class ProductDetailPage extends BasePage {
       .catch(() => false);
   }
 
-  /** Waits for the review summary to render. */
+  /**
+   * Waits for the review summary to render.
+   *
+   * The summary stars are painted during an intermediate render, while the
+   * widget still carries `visibility: hidden` on its heading — Judge.me
+   * drops that rule only when it flags itself done with
+   * `jdgm--done-setup-widget`. Waiting on the stars therefore returns
+   * mid-mount and the heading is still hidden; under load the remaining
+   * setup takes longer than an assertion is willing to wait, which is how
+   * a title that was there all along read as hidden.
+   */
   async waitForReviewsWidget(): Promise<void> {
     await this.withReviewWidget(() =>
-      ProductDetailPage.appears(this.reviewsSummaryStars),
+      ProductDetailPage.appears(this.reviewsWidgetReady),
     );
     await expect(this.reviewsTitle).toBeVisible();
+  }
+
+  /**
+   * Waits out the review section's own resizing.
+   *
+   * The widget mounts seconds after the section comes within reach and
+   * changes the height of everything below it — several hundred pixels,
+   * either way, since a view whose widget script never arrives collapses
+   * the placeholder instead. Anything measuring position has to let that
+   * finish first. The script fails to load on roughly one view in three,
+   * so this cannot insist on the widget: it gives it a bounded chance and
+   * carries on.
+   */
+  async settleReviewsSection(): Promise<void> {
+    await this.reviewsWidgetReady
+      .waitFor({ state: 'visible', timeout: 15_000 })
+      .catch(() => undefined);
   }
 
   /**

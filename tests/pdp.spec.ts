@@ -335,7 +335,11 @@ test.describe(`${brand.name} product detail page @smoke`, () => {
       });
     });
 
-    test('GZ_PDP_08 - WRITE A REVIEW opens the review form with all its controls', async ({
+    // @quarantine: the Judge.me script fails to load often enough that the
+    // reload loop cannot absorb it - it lost nine loads in a row once. A
+    // storefront defect, so the case still runs but in the non-blocking
+    // step - see smoke.yml.
+    test('GZ_PDP_08 - WRITE A REVIEW opens the review form with all its controls @quarantine', async ({
       page,
     }) => {
       // See GZ_PDP_07 - the review widget is slow to mount under load.

@@ -7,6 +7,10 @@
  * markup. Falls back to the job status when no results file exists (an
  * earlier step failed before the suite ran).
  *
+ * Quarantined cases (QUARANTINE_FILE) run outside the main suite and never
+ * affect the status; they get their own line so a permanently broken case
+ * stays visible instead of rotting unnoticed.
+ *
  * Never fails the job — a broken notification must not mask the result.
  */
 import { readFile, writeFile } from 'node:fs/promises';
@@ -19,10 +23,11 @@ const footer = process.env.SUITE_FOOTER ?? `${brand} Headless | Playwright + Typ
 const event = process.env.EVENT ?? 'manual';
 const jobStatus = process.env.JOB_STATUS ?? 'unknown';
 const runUrl = process.env.RUN_URL;
+const QUARANTINE = process.env.QUARANTINE_FILE;
 
-async function readStats() {
+async function readStats(file = RESULTS) {
   try {
-    const report = JSON.parse(await readFile(RESULTS, 'utf8'));
+    const report = JSON.parse(await readFile(file, 'utf8'));
     const s = report.stats ?? {};
 
     return {
@@ -39,6 +44,7 @@ async function readStats() {
 }
 
 const stats = await readStats();
+const quarantine = QUARANTINE ? await readStats(QUARANTINE) : undefined;
 const total = stats.passed + stats.failed + stats.flaky + stats.skipped;
 const ok = stats.hasResults && jobStatus === 'success' && stats.failed === 0;
 const emoji = ok ? '✅' : '❌';
@@ -57,6 +63,15 @@ const detailFields = [
 if (stats.flaky) {
   detailFields.push({ type: 'mrkdwn', text: `*🔁 Flaky:*\n${stats.flaky}` });
 }
+
+// A flaky case passed on retry, so it counts as passed here.
+const quarantineText = !quarantine
+  ? undefined
+  : quarantine.hasResults
+    ? `*🧪 Quarantined:* ${quarantine.passed + quarantine.flaky} of ${
+        quarantine.passed + quarantine.failed + quarantine.flaky + quarantine.skipped
+      } passed (not counted above)`
+    : '*🧪 Quarantined:* did not run (no results file)';
 
 const payload = {
   attachments: [
@@ -78,6 +93,9 @@ const payload = {
         { type: 'section', text: { type: 'mrkdwn', text: '*🤖 Test Results Summary*' } },
         { type: 'section', fields: summaryFields },
         { type: 'section', fields: detailFields },
+        ...(quarantineText
+          ? [{ type: 'section', text: { type: 'mrkdwn', text: quarantineText } }]
+          : []),
         { type: 'divider' },
         {
           type: 'section',

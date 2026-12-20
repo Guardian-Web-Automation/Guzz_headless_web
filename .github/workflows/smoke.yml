@@ -59,6 +59,19 @@ jobs:
           # Optional: set repo variable BRAND to run another brand from src/brand.config.ts.
           BRAND: ${{ vars.BRAND }}
 
+      # Known third-party-broken cases (tagged @quarantine) run here, outside
+      # the run above, so they keep their coverage without deciding the build.
+      # Own output paths: the main run's junit/json feed the Slack status and
+      # the sheet, and this run must not overwrite them. always() so it still
+      # runs when the main suite fails.
+      - name: Run quarantined cases (non-blocking)
+        if: always()
+        continue-on-error: true
+        run: npm run smoke:quarantine
+        env:
+          BASE_URL: ${{ vars.BASE_URL }}
+          BRAND: ${{ vars.BRAND }}
+
       - name: Upload HTML report
         if: always()
         uses: actions/upload-artifact@v4
@@ -73,6 +86,22 @@ jobs:
         with:
           name: junit-results-${{ github.run_number }}
           path: results/junit.xml
+          retention-days: 30
+
+      - name: Upload quarantine HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-quarantine-${{ github.run_number }}
+          path: playwright-report-quarantine
+          retention-days: 30
+
+      - name: Upload quarantine JUnit results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-results-quarantine-${{ github.run_number }}
+          path: results/quarantine-junit.xml
           retention-days: 30
 
       - name: Update Google Sheet report
@@ -91,5 +120,6 @@ jobs:
         env:
           JOB_STATUS: ${{ job.status }}
           EVENT: ${{ github.event_name }}
+          QUARANTINE_FILE: results/quarantine.json
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node .github/scripts/slack-report.mjs

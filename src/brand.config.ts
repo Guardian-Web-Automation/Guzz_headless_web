@@ -701,7 +701,7 @@ const guzz: BrandConfig = {
       heroSlideCount: 2,
       sections: {
         bestsellers: 'Bestsellers',
-        crafting: 'Crafted with Centuries of Expertise',
+        crafting: 'Crafted with 115 Years of Perfumery',
         discover: 'Discover Before You Commit',
         notes: 'Shop By Note',
         perfumers: 'Our Founders',
